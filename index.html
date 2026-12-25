@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Private preview</title><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:radial-gradient(120% 90% at 30% 20%,#efe6d6,#d3c7b3 55%,#ab9d88);color:#2b1d13;font:17px/1.45 system-ui,sans-serif}
+form{width:min(340px,100%);display:grid;gap:12px}h1{font:400 34px/1.1 Georgia,serif;margin:0 0 4px}label{font-weight:600}
+input,button{font:inherit;min-height:50px;border-radius:12px;padding:0 16px;width:100%}input{border:1px solid #8d7a64;background:#fbf7ee;color:inherit}button{border:0;background:#0b6f80;color:#fff;font-weight:600;cursor:pointer}button:disabled{opacity:.65;cursor:default}
+:focus-visible{outline:3px solid #0b6f80;outline-offset:2px}p{margin:0;min-height:1.45em}
+</style></head><body>
+<form id="f"><h1>Private preview</h1><label for="p">Password</label><input id="p" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus><button id="b">Open</button><p id="m" role="status"></p></form>
+<script>
+const $=i=>document.getElementById(i),enc=new TextEncoder();let bin;
+const get=()=>bin??=fetch('data.bin').then(r=>{if(!r.ok)throw Error('net');return r.arrayBuffer()}).catch(e=>{bin=null;throw Error('net')});get().catch(()=>{});
+async function open_(pw){
+  $('b').disabled=true;$('m').textContent='Opening…';
+  try{
+    const d=await get(),k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:d.slice(0,16),iterations:1500000},await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);
+    const z=await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(16,28)},k,d.slice(28));
+    const{html,files}=JSON.parse(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).text()),url={};
+    const fill=s=>s.replace(/@@([\w.]+)@@/g,(_,n)=>url[n]);
+    for(const[n,[type,b]]of Object.entries(files)){let u=Uint8Array.from(atob(b),c=>c.charCodeAt(0));if(n==='sim.js')u=fill(new TextDecoder().decode(u));url[n]=URL.createObjectURL(new Blob([u],{type}))}
+    try{sessionStorage.setItem('pw',pw)}catch{}
+    document.open();document.write(fill(html));document.close();
+  }catch(e){try{sessionStorage.removeItem('pw')}catch{}$('b').disabled=false;$('m').textContent=e.message==='net'?"The page couldn't load. Check your connection and try again.":e.name==='OperationError'?"That password isn't right. Try again.":"This browser couldn't open the page. Update it or try another one.";$('p').select()}
+}
+$('f').onsubmit=e=>{e.preventDefault();open_($('p').value.trim())};
+let s;try{s=sessionStorage.getItem('pw')}catch{}if(s)open_(s);
+</script></body></html>
